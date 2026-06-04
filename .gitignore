@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+work/gui_uploads/
+outputs/
+data/

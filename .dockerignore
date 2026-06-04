@@ -1,0 +1,8 @@
+.git/
+.DS_Store
+__pycache__/
+*.pyc
+work/__pycache__/
+work/gui_uploads/
+outputs/
+data/

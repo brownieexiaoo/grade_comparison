@@ -1,0 +1,25 @@
+services:
+  grade-comparison:
+    build: .
+    container_name: grade-comparison
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8765
+      MAX_UPLOAD_MB: 80
+      UPLOAD_ROOT: /app/work/gui_uploads
+      RESULT_ROOT: /app/outputs/gui_results
+      SOURCE_DIR: /app/inputs
+      OUTPUT_DIR: /app/outputs
+      PYTHON_CMD: python
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./data/uploads:/app/work/gui_uploads
+      - ./data/inputs:/app/inputs
+      - ./data/outputs:/app/outputs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=5).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
