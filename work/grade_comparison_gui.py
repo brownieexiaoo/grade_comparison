@@ -28,7 +28,7 @@ PAGE_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>成绩首末场对比工具</title>
+  <title>周考试得分变化分析工具</title>
   <style>
     :root {
       --ink: #17211b;
@@ -345,12 +345,12 @@ PAGE_HTML = """<!doctype html>
   <div class="shell">
     <header>
       <div>
-        <h1>成绩首末场对比工具</h1>
-        <p class="lead">上传多个班级成绩 Excel，自动生成带总览、榜单、筛选和颜色提示的分析结果表。</p>
+        <h1>周考试得分变化分析工具</h1>
+        <p class="lead">上传多个班级成绩 Excel，只保留周测、周考数据，并生成学生得分进步与班级汇总。</p>
       </div>
       <div class="workflow-strip" aria-label="工具流程">
         <div class="workflow-step"><strong>上传原表</strong><span>一次选择多个班级 Excel</span></div>
-        <div class="workflow-step"><strong>自动分析</strong><span>生成总览、榜单和明细</span></div>
+        <div class="workflow-step"><strong>自动分析</strong><span>筛选周考试并计算得分变化</span></div>
         <div class="workflow-step"><strong>下载结果</strong><span>得到一个整理好的 Excel</span></div>
       </div>
     </header>
@@ -363,7 +363,7 @@ PAGE_HTML = """<!doctype html>
             <div>
               <div class="upload-mark">+</div>
               <h2>选择或拖入原始成绩表</h2>
-              <p>支持一次上传多个 `.xlsx` 文件。模板要求：第 2 行为考试名称，第 3 行每场考试固定为 得分 / 班级排名 / 年级排名。</p>
+              <p>支持一次上传多个 `.xlsx` 文件。只保留考试名称中包含“周测”或“周考”的数据，并比较每名学生首个与最后一个有效周考试得分。</p>
             </div>
           </label>
           <div class="file-list" id="fileList"></div>
@@ -379,7 +379,7 @@ PAGE_HTML = """<!doctype html>
           <div class="result-grid">
             <div><strong id="fileCount">0</strong><span>上传文件</span></div>
             <div><strong id="studentCount">0</strong><span>学生数量</span></div>
-            <div><strong id="mainRows">0</strong><span>主表行数</span></div>
+            <div><strong id="weeklyExamCount">0</strong><span>保留周考试</span></div>
           </div>
           <a class="download" id="downloadLink" href="#">下载分析结果</a>
         </section>
@@ -397,9 +397,9 @@ PAGE_HTML = """<!doctype html>
         <section class="card">
           <h3>结果包含</h3>
           <ul class="meta">
-            <li>结果总览、主明细、严格首末对比。</li>
-            <li>班级汇总、考试统计、字段说明。</li>
-            <li>冻结窗格、筛选、颜色提示和结论列。</li>
+            <li>结果总览作为班级汇总。</li>
+            <li>每个上传文件生成一个班级子表。</li>
+            <li>学生姓名后新增得分进步列。</li>
           </ul>
         </section>
       </aside>
@@ -497,7 +497,7 @@ PAGE_HTML = """<!doctype html>
         }
         document.querySelector("#fileCount").textContent = payload.file_count;
         document.querySelector("#studentCount").textContent = payload.student_count;
-        document.querySelector("#mainRows").textContent = payload.main_rows;
+        document.querySelector("#weeklyExamCount").textContent = payload.weekly_exam_count;
         document.querySelector("#downloadLink").href = payload.download_url;
         document.querySelector("#downloadLink").download = payload.output_name;
         result.classList.add("is-visible");
