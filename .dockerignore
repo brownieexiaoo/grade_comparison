@@ -1,8 +1,10 @@
-.git/
-.DS_Store
+.git
+.gitignore
 __pycache__/
-*.pyc
-work/__pycache__/
-work/gui_uploads/
-outputs/
+*.py[cod]
+.DS_Store
+
 data/
+inputs/
+outputs/
+work/gui_uploads/

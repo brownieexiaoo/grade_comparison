@@ -398,8 +398,8 @@ PAGE_HTML = """<!doctype html>
           <h3>结果包含</h3>
           <ul class="meta">
             <li>结果总览作为班级汇总。</li>
-            <li>每个上传文件生成一个班级子表。</li>
-            <li>学生姓名后新增得分进步列。</li>
+            <li>所有班级合并到周考试明细表。</li>
+            <li>学生姓名前新增所属班级，后方保留得分进步。</li>
           </ul>
         </section>
       </aside>
@@ -610,9 +610,9 @@ class GradeComparisonHandler(BaseHTTPRequestHandler):
             stats = analyze_files(saved_files, output_path)
             payload = {
                 "ok": True,
-            "download_url": f"/download/{session_id}/{quote(OUTPUT_EXCEL_NAME)}",
-            **stats,
-        }
+                "download_url": f"/download/{session_id}/{quote(OUTPUT_EXCEL_NAME)}",
+                **stats,
+            }
             return json_bytes(payload)
         except Exception as exc:
             return json_bytes({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)

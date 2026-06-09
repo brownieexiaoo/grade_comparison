@@ -2,7 +2,7 @@
 
 这是一个本地网页工具，用于筛选班级成绩表中的周考试数据，并分析学生首个有效周考试与最后一个有效周考试之间的得分变化。
 
-工具只分析得分，不使用班级排名或年级排名进行比较。排名列会作为原始周考试数据保留在班级子表中。
+工具只分析得分，不使用班级排名或年级排名进行比较。排名列会作为原始周考试数据保留在合并明细表中，方便复核原表。
 
 ## 分析规则
 
@@ -79,6 +79,12 @@ docker compose ps
 docker compose down
 ```
 
+修改代码后重新部署：
+
+```bash
+docker compose up -d --build
+```
+
 健康检查地址：
 
 ```text
@@ -95,6 +101,14 @@ data/inputs/    # 命令行批量分析输入目录
 
 这些目录可能包含学生成绩原表和分析结果，建议按实际需要定期清理。
 
+GUI 下载结果会同时缓存到：
+
+```text
+data/outputs/gui_results/
+```
+
+下载的 Excel 仍只包含 `结果总览` 和 `周考试明细` 两个子表。`周考试明细` 会合并所有班级，`原文件名` 列默认隐藏。
+
 可通过环境变量调整容器运行参数：
 
 ```text
@@ -107,12 +121,24 @@ SOURCE_DIR=/app/inputs
 OUTPUT_DIR=/app/outputs
 ```
 
+容器内也可以执行命令行批量分析。把原始 Excel 放入 `data/inputs/` 后运行：
+
+```bash
+docker compose run --rm grade-comparison python work/grade_comparison_analysis.py
+```
+
+命令行结果会输出到：
+
+```text
+data/outputs/高一年级数学周考试得分变化分析.xlsx
+```
+
 ## 使用流程
 
 1. 点击页面上传区域，选择多个原始 `.xlsx` 班级成绩文件。
 2. 点击 `开始分析`。
 3. 分析完成后，点击 `下载分析结果`。
-4. 打开结果 Excel，先查看 `结果总览`，再查看各班级子表。
+4. 打开结果 Excel，先查看 `结果总览`，再查看 `周考试明细`。
 
 ## 停止 GUI
 
@@ -136,10 +162,10 @@ pkill -f work/grade_comparison_gui.py
 /Users/brownieshaw/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 work/grade_comparison_analysis.py
 ```
 
-默认源目录在 [grade_comparison_analysis.py](work/grade_comparison_analysis.py) 中配置：
+默认源目录是项目下的 `inputs/`，也可以通过环境变量临时指定源目录：
 
-```python
-SOURCE_DIR = Path("/Users/brownieshaw/Downloads/grade_comparison")
+```bash
+SOURCE_DIR=/Users/brownieshaw/Downloads/grade_comparison /Users/brownieshaw/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3 work/grade_comparison_analysis.py
 ```
 
 ## 输出 Excel
@@ -153,11 +179,11 @@ SOURCE_DIR = Path("/Users/brownieshaw/Downloads/grade_comparison")
 输出只包含以下子表：
 
 - `结果总览`：班级汇总和各场保留周考试的平均分。
-- `高一（1）班`、`高一（2）班` 等班级子表：保留该文件的学生数据和周考试原始三列，并在学生姓名后新增 `得分进步`。
+- `周考试明细`：合并所有班级学生数据，在 `学生姓名` 前新增 `所属班级`，在 `学生姓名` 后保留 `得分进步`，并按周考试并集保留每场考试的原始 `得分 / 班级排名 / 年级排名` 三列。
 
-班级子表使用班级名作为 sheet 名，完整原文件名写在子表标题行。
+`周考试明细` 中的 `原文件名` 列会默认隐藏，用于需要追溯上传源文件时核对，不影响日常查看观感。某个班级没有参加某场周考试时，该考试对应三列会留空。
 
-结果表使用统一的教务报表样式：总览区分班级指标与周考试平均分，班级子表按考试分组着色，得分列突出显示，排名列弱化显示，便于快速浏览和核对。
+结果表使用统一的教务报表样式：总览区分班级指标与周考试平均分，明细表按考试分组着色，得分列突出显示，排名列弱化显示，便于快速浏览和核对。
 
 ### 结果总览字段
 
@@ -182,6 +208,7 @@ SOURCE_DIR = Path("/Users/brownieshaw/Downloads/grade_comparison")
 ```text
 .
 ├── README.md
+├── inputs/
 ├── work/
 │   ├── grade_comparison_analysis.py
 │   ├── grade_comparison_gui.py

@@ -65,19 +65,6 @@ def extract_class_name(filename: str) -> str:
     return match.group(0) if match else Path(filename).stem[:24]
 
 
-def unique_sheet_name(base_name: str, used_names: set[str]) -> str:
-    clean_name = re.sub(r"[:\\/?*\[\]]", "_", base_name).strip() or "班级"
-    clean_name = clean_name[:31]
-    candidate = clean_name
-    index = 2
-    while candidate in used_names:
-        suffix = f"-{index}"
-        candidate = f"{clean_name[:31 - len(suffix)]}{suffix}"
-        index += 1
-    used_names.add(candidate)
-    return candidate
-
-
 def parse_workbook(path: Path) -> dict:
     workbook = load_workbook(path, data_only=False)
     worksheet = workbook[workbook.sheetnames[0]]
@@ -301,65 +288,60 @@ def create_overview_sheet(workbook: Workbook, class_data: list[dict], exam_names
     apply_change_formatting(worksheet, 4, 4, worksheet.max_row)
 
 
-def create_class_sheet(workbook: Workbook, data: dict, used_names: set[str]):
-    source = data["worksheet"]
-    sheet_name = unique_sheet_name(data["class_name"], used_names)
-    worksheet = workbook.create_sheet(sheet_name)
-    weekly_exams = data["weekly_exams"]
-    last_col = 3 + len(weekly_exams) * 3
+def create_merged_detail_sheet(workbook: Workbook, class_data: list[dict], exam_names: list[str]):
+    worksheet = workbook.create_sheet("周考试明细")
+    last_col = 5 + len(exam_names) * 3
 
-    worksheet.cell(1, 1, data["filename"])
+    worksheet.cell(1, 1, "周考试学生得分明细")
     worksheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=last_col)
 
-    fixed_headers = ["序号", "学生姓名", "得分进步"]
+    fixed_headers = ["序号", "所属班级", "学生姓名", "得分进步", "原文件名"]
     for col_idx, header in enumerate(fixed_headers, start=1):
         worksheet.cell(2, col_idx, header)
         worksheet.merge_cells(start_row=2, start_column=col_idx, end_row=3, end_column=col_idx)
 
-    for exam_index, exam in enumerate(weekly_exams):
-        dest_start = 4 + exam_index * 3
-        worksheet.cell(2, dest_start, exam["name"])
+    for exam_index, exam_name in enumerate(exam_names):
+        dest_start = 6 + exam_index * 3
+        worksheet.cell(2, dest_start, exam_name)
         worksheet.merge_cells(start_row=2, start_column=dest_start, end_row=2, end_column=dest_start + 2)
         for offset, metric in enumerate(EXPECTED_METRICS):
             worksheet.cell(3, dest_start + offset, metric)
 
-    for output_row, student in enumerate(data["students"], start=4):
-        source_row = student["source_row"]
-        for dest_col, source_col in [(1, 1), (2, 2)]:
-            dest_cell = worksheet.cell(output_row, dest_col, source.cell(source_row, source_col).value)
+    output_row = 4
+    for data in class_data:
+        exam_by_name = {exam["name"]: exam for exam in data["weekly_exams"]}
+        for student in data["students"]:
+            source = data["worksheet"]
+            source_row = student["source_row"]
+            worksheet.cell(output_row, 1, source.cell(source_row, 1).value)
+            worksheet.cell(output_row, 2, data["class_name"])
+            worksheet.cell(output_row, 3, source.cell(source_row, 2).value)
+            worksheet.cell(output_row, 4, round_number(student["progress"]))
+            worksheet.cell(output_row, 5, data["filename"])
 
-        progress_cell = worksheet.cell(output_row, 3, round_number(student["progress"]))
+            for exam_index, exam_name in enumerate(exam_names):
+                exam = exam_by_name.get(exam_name)
+                if not exam:
+                    continue
+                dest_start = 6 + exam_index * 3
+                for offset in range(3):
+                    worksheet.cell(output_row, dest_start + offset, source.cell(source_row, exam["source_col"] + offset).value)
+            output_row += 1
 
-        for exam_index, exam in enumerate(weekly_exams):
-            dest_start = 4 + exam_index * 3
-            for offset in range(3):
-                source_cell = source.cell(source_row, exam["source_col"] + offset)
-                worksheet.cell(output_row, dest_start + offset, source_cell.value)
-
-        source_height = source.row_dimensions[source_row].height
-        if source_height is not None:
-            worksheet.row_dimensions[output_row].height = source_height
-
-    for row_idx in [1, 2, 3]:
-        source_height = source.row_dimensions[row_idx].height
-        if source_height is not None:
-            worksheet.row_dimensions[row_idx].height = source_height
-
-    for dest_col, source_col in [(1, 1), (2, 2)]:
-        source_width = source.column_dimensions[get_column_letter(source_col)].width
-        if source_width is not None:
-            worksheet.column_dimensions[get_column_letter(dest_col)].width = source_width
     worksheet.column_dimensions["A"].width = 8
-    worksheet.column_dimensions["B"].width = 14
-    worksheet.column_dimensions["C"].width = 12
-    for exam_index, exam in enumerate(weekly_exams):
-        dest_start = 4 + exam_index * 3
+    worksheet.column_dimensions["B"].width = 12
+    worksheet.column_dimensions["C"].width = 14
+    worksheet.column_dimensions["D"].width = 12
+    worksheet.column_dimensions["E"].width = 16
+    worksheet.column_dimensions["E"].hidden = True
+    for exam_index, _ in enumerate(exam_names):
+        dest_start = 6 + exam_index * 3
         worksheet.column_dimensions[get_column_letter(dest_start)].width = 11
         worksheet.column_dimensions[get_column_letter(dest_start + 1)].width = 10
         worksheet.column_dimensions[get_column_letter(dest_start + 2)].width = 11
 
-    style_class_sheet(worksheet, weekly_exams, last_col)
-    worksheet.freeze_panes = "D4"
+    style_detail_sheet(worksheet, exam_names, last_col)
+    worksheet.freeze_panes = "F4"
     worksheet.sheet_view.showGridLines = False
     worksheet.sheet_properties.tabColor = COLORS["teal"]
     worksheet.page_setup.orientation = "landscape"
@@ -367,10 +349,10 @@ def create_class_sheet(workbook: Workbook, data: dict, used_names: set[str]):
     worksheet.page_setup.fitToHeight = 0
     worksheet.sheet_properties.pageSetUpPr.fitToPage = True
     worksheet.print_title_rows = "1:3"
-    apply_change_formatting(worksheet, 3, 4, worksheet.max_row)
+    apply_change_formatting(worksheet, 4, 4, worksheet.max_row)
 
 
-def style_class_sheet(worksheet, weekly_exams: list[dict], last_col: int):
+def style_detail_sheet(worksheet, exam_names: list[str], last_col: int):
     thin = Side(style="thin", color=COLORS["line"])
     medium = Side(style="medium", color="9FB3A7")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
@@ -399,15 +381,15 @@ def style_class_sheet(worksheet, weekly_exams: list[dict], last_col: int):
     worksheet.row_dimensions[2].height = 30
     worksheet.row_dimensions[3].height = 24
 
-    for col_idx in range(1, 4):
+    for col_idx in range(1, 6):
         cell = worksheet.cell(2, col_idx)
-        cell.fill = progress_fill if col_idx == 3 else fixed_fill
+        cell.fill = progress_fill if col_idx == 4 else fixed_fill
         cell.font = header_font
         cell.alignment = center
         cell.border = border
 
-    for exam_index, _ in enumerate(weekly_exams):
-        dest_start = 4 + exam_index * 3
+    for exam_index, _ in enumerate(exam_names):
+        dest_start = 6 + exam_index * 3
         group_fill, subheader_fill = group_fills[exam_index % len(group_fills)]
         group_cell = worksheet.cell(2, dest_start)
         group_cell.fill = group_fill
@@ -432,17 +414,20 @@ def style_class_sheet(worksheet, weekly_exams: list[dict], last_col: int):
         for col_idx in range(1, last_col + 1):
             cell = worksheet.cell(row_idx, col_idx)
             cell.font = body_font
-            cell.alignment = left if col_idx == 2 else center
+            cell.alignment = left if col_idx in (2, 3, 5) else center
             cell.border = border
             if row_idx % 2 == 0:
                 cell.fill = stripe_fill
 
-        worksheet.cell(row_idx, 3).fill = progress_body_fill
-        worksheet.cell(row_idx, 3).font = Font(name="Microsoft YaHei", color=COLORS["gold"], bold=True, size=10)
-        worksheet.cell(row_idx, 3).number_format = "0.00"
+        worksheet.cell(row_idx, 2).font = Font(name="Microsoft YaHei", color=COLORS["green_dark"], bold=True, size=10)
+        worksheet.cell(row_idx, 3).font = Font(name="Microsoft YaHei", color="243229", bold=True, size=10)
+        worksheet.cell(row_idx, 4).fill = progress_body_fill
+        worksheet.cell(row_idx, 4).font = Font(name="Microsoft YaHei", color=COLORS["gold"], bold=True, size=10)
+        worksheet.cell(row_idx, 4).number_format = "0.00"
+        worksheet.cell(row_idx, 5).font = muted_font
 
-        for exam_index, _ in enumerate(weekly_exams):
-            dest_start = 4 + exam_index * 3
+        for exam_index, _ in enumerate(exam_names):
+            dest_start = 6 + exam_index * 3
             score_cell = worksheet.cell(row_idx, dest_start)
             score_cell.fill = score_fill
             score_cell.font = Font(name="Microsoft YaHei", color=COLORS["green_dark"], bold=True, size=10)
@@ -451,8 +436,8 @@ def style_class_sheet(worksheet, weekly_exams: list[dict], last_col: int):
                 rank_cell.fill = rank_fill
                 rank_cell.font = muted_font
 
-    for exam_index, _ in enumerate(weekly_exams):
-        group_end = 6 + exam_index * 3
+    for exam_index, _ in enumerate(exam_names):
+        group_end = 8 + exam_index * 3
         for row_idx in range(2, worksheet.max_row + 1):
             cell = worksheet.cell(row_idx, group_end)
             current = cell.border
@@ -521,9 +506,7 @@ def analyze_files(
     exam_names = build_exam_union(class_data)
     output_workbook = Workbook()
     create_overview_sheet(output_workbook, class_data, exam_names)
-    used_names = {"结果总览"}
-    for data in class_data:
-        create_class_sheet(output_workbook, data, used_names)
+    create_merged_detail_sheet(output_workbook, class_data, exam_names)
 
     excel_output.parent.mkdir(parents=True, exist_ok=True)
     output_workbook.save(excel_output)
